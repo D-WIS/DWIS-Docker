@@ -83,6 +83,7 @@ public static class ModuleCatalog
         {
             SharedFolders = [new SharedFolder(ManifestsFolderName, ManifestContainerPath)]
         },
+        WebApp(ModuleCategory.Client, "signal-validity", "Signal validity", "digiwells/dwis.signal.validity", 5282),
     ];
 
     /// <summary>Folder under the volumes root shared by every Blackboard explorer instance, mounted at <see cref="ManifestContainerPath"/>.</summary>
