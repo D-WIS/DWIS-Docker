@@ -71,12 +71,17 @@ public sealed record BlackboardTarget(string ContainerName, int Port);
 /// <param name="Replication">Null = blackboards run without a hub.</param>
 /// <param name="AddHostGatewayAlias">Add <c>host.docker.internal:host-gateway</c> (needed on Linux engines).</param>
 /// <param name="Blackboard">The blackboard a client or advisor instance is bound to (BLACKBOARD_PORT and the <c>dwis.blackboard</c> labels). Null = not bound.</param>
+/// <param name="CaCertificates">Extra CA certificates mounted into the container's trust folder. Null or empty = none.</param>
 public sealed record RunContext(
     string BlackboardHostIp,
     string HostVolumesRoot,
     ReplicationTarget? Replication,
     bool AddHostGatewayAlias,
-    BlackboardTarget? Blackboard = null);
+    BlackboardTarget? Blackboard = null,
+    IReadOnlyList<CaCertificate>? CaCertificates = null);
+
+/// <summary>One extra CA certificate file: its host path (bind-mount source) and its file name.</summary>
+public sealed record CaCertificate(string HostPath, string FileName);
 
 /// <summary>Request to create one instance of a client or advisor module against a chosen blackboard.</summary>
 /// <param name="HostPort">Host port the web app is published on. Null = not published.</param>

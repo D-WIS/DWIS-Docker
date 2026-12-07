@@ -39,6 +39,7 @@ What ends up in `C:\Volumes`:
 - `dwis-docker\settings.json` — the app settings (Docker endpoint, hubs, replication target, …). They survive updates of the app.
 - `<Module>\config.json` — one folder per module that has a configuration, for example `DWISAdviceComposerService\config.json`. The folder is mounted into the module container as `/home`.
 - `Recordings\<name>\` — one folder per recording made from the Recording tab (chunk files plus an `rtData` index).
+- `Certificates\` — extra CA certificates (`.crt`, `.cer` or `.pem`) that every container created by the app should trust. Put `NORCE_CA.cer` (from `src/DWIS.Docker`) here when a blackboard or hub must reach an https hub signed by the NORCE certificate authority (otherwise the container fails with `UntrustedRoot`). Each file is mounted read-only into `/etc/ssl/certs` of new containers; recreate existing ones (**Update image**) after adding a certificate. The folder name is a setting.
 
 ### Running on a remote machine
 
@@ -82,7 +83,7 @@ A few things to know about this setup:
 
 Every container row has a **copy docker run command** button (terminal icon). It copies the `docker run` line equivalent to what the app creates for that container (image, name, ports, environment variables, bind mounts, labels and arguments), so the same container can be started by hand or in a script.
 
-The bottom bar shows the Docker endpoint in use and the replication target. The gear opens the settings (Docker API endpoint, host volumes root, blackboard host IP, polling interval). **Update application** pulls the latest `dwis-docker` image and recreates this container.
+The bottom bar shows the Docker endpoint in use and the replication target. The gear opens the settings (Docker API endpoint, host volumes root, blackboard host IP, polling interval, images, CA certificates folder). **Update application** pulls the latest `dwis-docker` image and recreates this container.
 
 ## 3. First test
 

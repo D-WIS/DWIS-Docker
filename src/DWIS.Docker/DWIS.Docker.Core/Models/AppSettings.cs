@@ -42,6 +42,12 @@ public sealed class AppSettings
     /// <summary>Image of the standalone hub-to-hub replicator.</summary>
     public string HubReplicationImage { get; set; } = "digiwells/dwishubreplication:latest";
 
+    /// <summary>
+    /// Sub-folder of the volumes root with extra CA certificates (.crt, .cer, .pem) that every container
+    /// should trust, for example a company root CA. Empty = no extra certificates.
+    /// </summary>
+    public string CaCertificatesFolderName { get; set; } = "Certificates";
+
     [JsonIgnore]
     public HubDefinition? ReplicationHub =>
         ReplicationHubId is null ? null : Hubs.FirstOrDefault(h => h.Id == ReplicationHubId);
@@ -64,7 +70,8 @@ public sealed class AppSettings
         PlayerImage = PlayerImage,
         RecordingsFolderName = RecordingsFolderName,
         LocalHubImage = LocalHubImage,
-        HubReplicationImage = HubReplicationImage
+        HubReplicationImage = HubReplicationImage,
+        CaCertificatesFolderName = CaCertificatesFolderName
     };
 
     /// <summary>Returns a list of problems; empty when the settings are usable.</summary>
@@ -94,6 +101,9 @@ public sealed class AppSettings
             errors.Add("Local hub image must be a valid image reference.");
         if (string.IsNullOrWhiteSpace(HubReplicationImage) || HubReplicationImage.Any(char.IsWhiteSpace))
             errors.Add("Hub replication image must be a valid image reference.");
+
+        if (!string.IsNullOrWhiteSpace(CaCertificatesFolderName) && CaCertificatesFolderName.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
+            errors.Add("Certificates folder name must be a plain folder name.");
 
         var duplicateIds = Hubs.GroupBy(h => h.Id).Where(g => g.Count() > 1).Select(g => g.Key).ToList();
         if (duplicateIds.Count > 0)

@@ -153,15 +153,17 @@ public sealed class RecordingService : IRecordingManager
     private readonly IStatusService _status;
     private readonly OperationTracker _operations;
     private readonly RecordingScanner _scanner;
+    private readonly CaCertificateStore _certificates;
     private readonly ILogger<RecordingService> _logger;
 
-    public RecordingService(IDockerService docker, ISettingsStore settings, IStatusService status, OperationTracker operations, RecordingScanner scanner, ILogger<RecordingService> logger)
+    public RecordingService(IDockerService docker, ISettingsStore settings, IStatusService status, OperationTracker operations, RecordingScanner scanner, CaCertificateStore certificates, ILogger<RecordingService> logger)
     {
         _docker = docker;
         _settings = settings;
         _status = status;
         _operations = operations;
         _scanner = scanner;
+        _certificates = certificates;
         _logger = logger;
     }
 
@@ -185,7 +187,7 @@ public sealed class RecordingService : IRecordingManager
                      ?? throw new DwisDockerException($"The hub '{recording.Name}' was recorded from is not known.");
         var group = c?.Labels.GetValueOrDefault(ContainerSpecBuilder.LabelGroup) ?? recording.Group ?? "default";
         var image = c?.ImageRef ?? _settings.Current.RecorderImage;
-        var p = ContainerSpecBuilder.BuildRecorder(recording.Name, image, hubUrl, group, recording.HostFolder, LinuxEngine);
+        var p = ContainerSpecBuilder.BuildRecorder(recording.Name, image, hubUrl, group, recording.HostFolder, LinuxEngine, Certificates);
         if (c is not null) p.Name = c.Name;
         return DockerRunCommandFormatter.Format(p);
     }
@@ -196,7 +198,7 @@ public sealed class RecordingService : IRecordingManager
         if (c is null) return null;
         var hubUrl = c.Labels.GetValueOrDefault(ContainerSpecBuilder.LabelHub) ?? recording.HubUrl ?? "";
         var group = c.Labels.GetValueOrDefault(ContainerSpecBuilder.LabelGroup) ?? recording.Group ?? "default";
-        var p = ContainerSpecBuilder.BuildPlayer(recording.Name, c.ImageRef, hubUrl, group, recording.HostFolder, LinuxEngine);
+        var p = ContainerSpecBuilder.BuildPlayer(recording.Name, c.ImageRef, hubUrl, group, recording.HostFolder, LinuxEngine, Certificates);
         p.Name = c.Name;
         return DockerRunCommandFormatter.Format(p);
     }
@@ -222,7 +224,7 @@ public sealed class RecordingService : IRecordingManager
             try
             {
                 var image = _settings.Current.RecorderImage;
-                var p = ContainerSpecBuilder.BuildRecorder(name, image, hub.UrlForContainers, group, _scanner.HostFolder(name), LinuxEngine);
+                var p = ContainerSpecBuilder.BuildRecorder(name, image, hub.UrlForContainers, group, _scanner.HostFolder(name), LinuxEngine, Certificates);
                 var id = await CreateAsync(p, image, progress, token).ConfigureAwait(false);
                 await _docker.StartAsync(id, token).ConfigureAwait(false);
             }
@@ -256,7 +258,7 @@ public sealed class RecordingService : IRecordingManager
             if (rec.Player is not null)
                 await RemoveContainerAsync(rec.Player, token).ConfigureAwait(false);
             var image = _settings.Current.PlayerImage;
-            var p = ContainerSpecBuilder.BuildPlayer(name, image, hub.UrlForContainers, group, _scanner.HostFolder(name), LinuxEngine);
+            var p = ContainerSpecBuilder.BuildPlayer(name, image, hub.UrlForContainers, group, _scanner.HostFolder(name), LinuxEngine, Certificates);
             var id = await CreateAsync(p, image, progress, token).ConfigureAwait(false);
             await _docker.StartAsync(id, token).ConfigureAwait(false);
         }, ct);
@@ -288,6 +290,8 @@ public sealed class RecordingService : IRecordingManager
         }, ct);
 
     // ---------------------------------------------------------------- helpers
+
+    private IReadOnlyList<CaCertificate> Certificates => _certificates.ForContainers(LinuxEngine);
 
     private bool LinuxEngine => string.Equals(_status.Current.Engine.OsType, "linux", StringComparison.OrdinalIgnoreCase);
 
