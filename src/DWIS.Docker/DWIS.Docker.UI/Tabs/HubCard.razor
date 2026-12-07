@@ -93,6 +93,9 @@
                         <MudTooltip Text="Clear manifests">
                             <MudIconButton Icon="@DwisIcons.ClearManifests" Size="Size.Small" Color="Color.Warning" OnClick="@(() => ClearManifests(context.Name))" Disabled="@(IsBusy || !Hub.IsConnected)" />
                         </MudTooltip>
+                        <MudTooltip Text="Clear group data (manifests and real-time data)">
+                            <MudIconButton Icon="@DwisIcons.ClearGroupData" Size="Size.Small" Color="Color.Error" OnClick="@(() => ClearGroupData(context.Name))" Disabled="@(IsBusy || !Hub.IsConnected)" />
+                        </MudTooltip>
                     </span>
                 </MudTd>
             </RowTemplate>
@@ -185,6 +188,16 @@
             var done = await Hubs.ClearGroupManifestsAsync(Hub.Hub.Id, group, ct);
             if (!done) throw new DwisDockerException($"The hub refused to clear the manifests of '{group}'.");
         }, $"Manifests of '{group}' cleared.", "Clearing manifests");
+    }
+
+    private async Task ClearGroupData(string group)
+    {
+        if (!await ConfirmAsync("Clear group data", $"Clear all manifests and real-time data of group '{group}' on {Hub.Hub.Name}?", "Clear", Color.Error)) return;
+        await RunAsync(async ct =>
+        {
+            var done = await Hubs.ClearGroupDataAsync(Hub.Hub.Id, group, ct);
+            if (!done) throw new DwisDockerException($"The hub found nothing to clear in '{group}'.");
+        }, $"Data of '{group}' cleared.", "Clearing group data");
     }
 
     private async Task CreateGroup()
