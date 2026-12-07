@@ -15,14 +15,27 @@
     </MudExpansionPanel>
 </MudExpansionPanels>
 
-<MudTable T="BlackboardInfo" Items="Snapshot.Blackboards" Dense Hover Elevation="1" HorizontalScrollbar>
+<MudTable T="BlackboardInfo" Items="Snapshot.Blackboards" Dense Hover Elevation="1" HorizontalScrollbar
+          MultiSelection SelectOnRowClick="false"
+          SelectedItems="_selected" SelectedItemsChanged="OnSelectionChanged">
     <ToolBarContent>
         <MudText Typo="Typo.h6">Blackboards</MudText>
         <MudText Typo="Typo.caption" Class="ml-3">@Snapshot.Blackboards.Count(b => b.Container.IsRunning) / @Snapshot.Blackboards.Count running</MudText>
-        <MudSpacer />
         <MudTooltip Text="Refresh now">
-            <MudIconButton Icon="@DwisIcons.Refresh" Size="Size.Small" OnClick="Refresh" Disabled="IsBusy" />
+            <MudIconButton Icon="@DwisIcons.Refresh" Size="Size.Small" OnClick="Refresh" Disabled="IsBusy" Class="ml-2" />
         </MudTooltip>
+        <MudSpacer />
+        @if (_selected.Count > 0)
+        {
+            <MudStack Row AlignItems="AlignItems.Center" Spacing="1" Wrap="Wrap.Wrap">
+                <MudText Typo="Typo.body2" Class="mr-1">@_selected.Count selected</MudText>
+                <MudButton StartIcon="@DwisIcons.Start" Size="Size.Small" Variant="Variant.Outlined" Color="Color.Success" OnClick="@(() => Bulk(BulkAction.Start, b => !b.Container.IsRunning, "started"))" Disabled="@(IsBusy || !_selected.Any(b => !b.Container.IsRunning))">Start</MudButton>
+                <MudButton StartIcon="@DwisIcons.Stop" Size="Size.Small" Variant="Variant.Outlined" Color="Color.Error" OnClick="@(() => Bulk(BulkAction.Stop, b => b.Container.IsRunning, "stopped"))" Disabled="@(IsBusy || !_selected.Any(b => b.Container.IsRunning))">Stop</MudButton>
+                <MudButton StartIcon="@DwisIcons.Restart" Size="Size.Small" Variant="Variant.Outlined" Color="Color.Warning" OnClick="@(() => Bulk(BulkAction.Restart, b => b.Container.IsRunning, "restarted"))" Disabled="@(IsBusy || !_selected.Any(b => b.Container.IsRunning))">Restart</MudButton>
+                <MudButton StartIcon="@DwisIcons.Update" Size="Size.Small" Variant="Variant.Outlined" Color="Color.Info" OnClick="UpdateSelectedImages" Disabled="IsBusy">Update images</MudButton>
+                <MudButton StartIcon="@DwisIcons.Delete" Size="Size.Small" Variant="Variant.Outlined" OnClick="DeleteSelection" Disabled="IsBusy">Delete</MudButton>
+            </MudStack>
+        }
     </ToolBarContent>
     <HeaderContent>
         <MudTh>Name</MudTh>
@@ -74,6 +87,77 @@
     /// <summary>For a blackboard that is not running: the running containers that hold its port (the reason it cannot start).</summary>
     private IReadOnlyList<string> PortHolders(BlackboardInfo bb) =>
         bb.Container.IsRunning ? [] : Snapshot.ContainersOnHostPort(bb.Port, bb.Container.Id, runningOnly: true);
+
+    // Same pattern as ModuleTable: the selection is kept by container id and re-projected onto
+    // each new snapshot, mutating one set in place (MudTable fires SelectedItemsChanged whenever
+    // it sees a new reference, so replacing the set would loop forever).
+    private readonly HashSet<string> _selectedIds = new();
+    private readonly HashSet<BlackboardInfo> _selected = new();
+
+    protected override void OnParametersSet() => Reproject();
+
+    protected override bool ShouldRender()
+    {
+        Reproject();
+        return true;
+    }
+
+    private void Reproject()
+    {
+        var fresh = Snapshot.Blackboards.Where(b => _selectedIds.Contains(b.Container.Id)).ToList();
+        if (fresh.Count == _selected.Count && fresh.All(_selected.Contains)) return;
+        _selected.Clear();
+        foreach (var b in fresh) _selected.Add(b);
+    }
+
+    private void OnSelectionChanged(HashSet<BlackboardInfo> selected)
+    {
+        var ids = selected.Select(b => b.Container.Id).ToHashSet();
+        if (ids.SetEquals(_selectedIds)) return;
+        _selectedIds.Clear();
+        _selectedIds.UnionWith(ids);
+        Reproject();
+    }
+
+    private void ClearSelection()
+    {
+        _selectedIds.Clear();
+        Reproject();
+    }
+
+    private async Task Bulk(BulkAction action, Func<BlackboardInfo, bool> applies, string pastTense)
+    {
+        var containers = _selected.Where(applies).Select(b => b.Container).ToList();
+        await RunAsync(async ct =>
+        {
+            var failures = await Modules.BulkAsync(containers, action, ct);
+            Actions.ReportFailures(failures, $"{containers.Count - failures.Count} blackboard(s) {pastTense}.");
+        }, null, $"{action} {containers.Count} blackboard(s)");
+    }
+
+    private async Task UpdateSelectedImages()
+    {
+        var targets = _selected.ToList();
+        var names = string.Join("\n", targets.Select(b => " - " + b.Container.Name));
+        var ok = await ConfirmAsync("Update images",
+            $"Pull the latest image and recreate {targets.Count} blackboard(s) with the same port, hub and group?\n{names}",
+            "Update", Color.Info);
+        if (!ok) return;
+        var steps = targets
+            .Select(b => ($"Updating {b.Container.Name}", (Func<CancellationToken, Task>)(ct => Modules.UpdateBlackboardImageAsync(b, Actions.Progress, ct))))
+            .ToList();
+        await Actions.RunManyAsync(steps, "Blackboards updated.");
+    }
+
+    private async Task DeleteSelection()
+    {
+        var targets = _selected.ToList();
+        var names = string.Join("\n", targets.Select(b => " - " + b.Container.Name));
+        var warning = targets.Any(b => b.IsReplicating) ? "\nReplicating blackboards will leave their hub group." : "";
+        if (!await ConfirmAsync("Delete blackboards", $"Delete {targets.Count} blackboard(s)?\n{names}{warning}")) return;
+        await Bulk(BulkAction.Remove, _ => true, "deleted");
+        ClearSelection();
+    }
 
     private Task Refresh() => Actions.QueryAsync(async ct => { await Status.RefreshAsync(ct); return true; });
 
