@@ -79,8 +79,15 @@ public static class ModuleCatalog
         WebApp(ModuleCategory.Client, "logview", "Log view", "digiwells/dwis-logview", 5276),
         WebApp(ModuleCategory.Client, "driller-scheduling", "Driller scheduling", "digiwells/driller-scheduling-app", 5274),
         WebApp(ModuleCategory.Client, "advisor-scheduling", "Advisor scheduling", "digiwells/advisor-scheduling-app", 5275),
-        WebApp(ModuleCategory.Client, "blackboard-explorer", "Blackboard explorer", "digiwells/dwis-blackboard-explorer", 5277),
+        WebApp(ModuleCategory.Client, "blackboard-explorer", "Blackboard explorer", "digiwells/dwis-blackboard-explorer", 5277) with
+        {
+            SharedFolders = [new SharedFolder(ManifestsFolderName, ManifestContainerPath)]
+        },
     ];
+
+    /// <summary>Folder under the volumes root shared by every Blackboard explorer instance, mounted at <see cref="ManifestContainerPath"/>.</summary>
+    public const string ManifestsFolderName = "Manifests";
+    public const string ManifestContainerPath = "/manifest";
 
     public static IReadOnlyList<ModuleDefinition> Advisors { get; } =
     [

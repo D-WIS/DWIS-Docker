@@ -36,6 +36,7 @@ public static class ModuleCategoryExtensions
 /// <param name="ConfigType">POCO type of <c>config.json</c>, used for defaults and validation. Null = no editable config.</param>
 /// <param name="ContainerPort">Port inside the container (48030 for blackboards, 8080 for web apps).</param>
 /// <param name="HostPort">Port published on the host. Null = not published.</param>
+/// <param name="SharedFolders">Extra folders under the volumes root bind-mounted into the container, shared by every instance. Null = none.</param>
 public sealed record ModuleDefinition(
     string Id,
     string DisplayName,
@@ -46,13 +47,17 @@ public sealed record ModuleDefinition(
     string? HostFolderName,
     Type? ConfigType,
     int? ContainerPort,
-    int? HostPort)
+    int? HostPort,
+    IReadOnlyList<SharedFolder>? SharedFolders = null)
 {
     public string ImageRef => $"{ImageRepo}:{ImageTag}";
     public bool IsBlackboard => Category == ModuleCategory.Blackboard;
     public bool HasConfig => ConfigType is not null;
     public bool IsWebApp => Category is ModuleCategory.Client or ModuleCategory.Advisor;
 }
+
+/// <summary>A folder under the volumes root (<paramref name="HostFolderName"/>) mounted at <paramref name="ContainerPath"/>.</summary>
+public sealed record SharedFolder(string HostFolderName, string ContainerPath);
 
 /// <summary>Where blackboards replicate to.</summary>
 public sealed record ReplicationTarget(string HubUrl, string Group, string? WritePassword);

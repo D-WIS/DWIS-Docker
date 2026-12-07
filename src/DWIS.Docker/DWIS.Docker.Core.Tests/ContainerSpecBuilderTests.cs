@@ -83,6 +83,16 @@ public class ContainerSpecBuilderTests
     }
 
     [Fact]
+    public void Blackboard_explorer_mounts_the_shared_manifest_folder()
+    {
+        var explorer = ModuleCatalog.Clients.Single(c => c.Id == "client-blackboard-explorer");
+        Assert.Equal([@"C:\Volumes\Manifests:/manifest"], ContainerSpecBuilder.Build(explorer, Replicating).HostConfig.Binds);
+
+        var instance = ModuleCatalog.Instance(explorer, "blackboard-explorer-rig1", 5290);
+        Assert.Equal(["/run/desktop/mnt/host/c/Volumes/Manifests:/manifest"], ContainerSpecBuilder.Build(instance, Local).HostConfig.Binds);
+    }
+
+    [Fact]
     public void Advisor_without_host_port_publishes_nothing()
     {
         var wob = ModuleCatalog.Advisors.Single(a => a.Id == "advisor-wob-correction");
