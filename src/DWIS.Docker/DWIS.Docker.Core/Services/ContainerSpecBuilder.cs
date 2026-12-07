@@ -300,6 +300,15 @@ internal static class ContainerSpecBuilder
             p.HostConfig.Binds = [$"{source}:{ModuleCatalog.ContainerConfigPath}"];
         }
 
+        if (module.SharedFolders is { Count: > 0 } shared)
+        {
+            if (string.IsNullOrWhiteSpace(ctx.HostVolumesRoot))
+                throw new DwisDockerException($"The host volumes root is not known. Set it in the settings before creating {module.DisplayName}.");
+            p.HostConfig.Binds ??= [];
+            foreach (var f in shared)
+                p.HostConfig.Binds.Add($"{JoinHostPath(ctx.HostVolumesRoot, f.HostFolderName)}:{f.ContainerPath}");
+        }
+
         if (module.ContainerPort is { } cp && module.HostPort is { } hp)
             AddPort(p, cp, hp);
         // Web apps record the host port (empty = not published) so stopped containers, which Docker

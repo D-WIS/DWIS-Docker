@@ -25,7 +25,7 @@ public interface IConfigFileService
     /// <summary>Validates then writes. Throws <see cref="ConfigValidationException"/> on invalid JSON.</summary>
     Task WriteAsync(ModuleDefinition module, string json, CancellationToken ct = default);
 
-    /// <summary>Writes the default config only when no file exists yet.</summary>
+    /// <summary>Creates the module's shared folders, and writes the default config only when no file exists yet.</summary>
     Task EnsureDefaultAsync(ModuleDefinition module, CancellationToken ct = default);
 
     Task ResetToDefaultAsync(ModuleDefinition module, CancellationToken ct = default);
@@ -111,6 +111,9 @@ public sealed class ConfigFileService(HostEnvironment env, ISettingsStore settin
 
     public Task EnsureDefaultAsync(ModuleDefinition module, CancellationToken ct = default)
     {
+        // Create shared folders ourselves: a missing bind source is created by the Docker daemon, owned by root on Linux.
+        foreach (var f in module.SharedFolders ?? [])
+            Directory.CreateDirectory(Path.Combine(env.LocalVolumesRoot(HostRoot), f.HostFolderName));
         if (!module.HasConfig || Exists(module)) return Task.CompletedTask;
         return WriteAsync(module, GetDefaultJson(module), ct);
     }
