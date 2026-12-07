@@ -24,6 +24,9 @@ public interface IHubService
 
     Task SetGroupPasswordAsync(string hubId, string group, string password, CancellationToken ct = default);
     Task<bool> ClearGroupManifestsAsync(string hubId, string group, CancellationToken ct = default);
+
+    /// <summary>Clears the group's manifests and its real-time data (hub method <c>ClearGroupData</c>).</summary>
+    Task<bool> ClearGroupDataAsync(string hubId, string group, CancellationToken ct = default);
 }
 
 /// <summary>Used when hubs are disabled (the updater).</summary>
@@ -38,6 +41,7 @@ public sealed class NullHubService : IHubService
     public Task CreateGroupAsync(string hubId, string group, string? password, CancellationToken ct = default) => throw Off();
     public Task SetGroupPasswordAsync(string hubId, string group, string password, CancellationToken ct = default) => throw Off();
     public Task<bool> ClearGroupManifestsAsync(string hubId, string group, CancellationToken ct = default) => throw Off();
+    public Task<bool> ClearGroupDataAsync(string hubId, string group, CancellationToken ct = default) => throw Off();
     private static HubUnavailableException Off() => new("Hub support is disabled.");
 }
 
@@ -177,6 +181,7 @@ public sealed class HubManager : IHubService, IHostedService, IAsyncDisposable
     public Task CreateGroupAsync(string hubId, string group, string? password, CancellationToken ct = default) => Get(hubId).CreateGroupAsync(group, password, ct);
     public Task SetGroupPasswordAsync(string hubId, string group, string password, CancellationToken ct = default) => Get(hubId).SetGroupPasswordAsync(group, password, ct);
     public Task<bool> ClearGroupManifestsAsync(string hubId, string group, CancellationToken ct = default) => Get(hubId).ClearGroupManifestsAsync(group, ct);
+    public Task<bool> ClearGroupDataAsync(string hubId, string group, CancellationToken ct = default) => Get(hubId).ClearGroupDataAsync(group, ct);
 }
 
 /// <summary>One SignalR connection to one hub.</summary>
@@ -347,6 +352,19 @@ internal sealed class HubClient : IAsyncDisposable
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             throw new HubUnavailableException($"Could not clear the manifests of group '{group}': {ex.Message}", ex);
+        }
+    }
+
+    public async Task<bool> ClearGroupDataAsync(string group, CancellationToken ct)
+    {
+        RequireConnected();
+        try
+        {
+            return await _connection.InvokeAsync<bool>("ClearGroupData", group, ct).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            throw new HubUnavailableException($"Could not clear the data of group '{group}': {ex.Message}", ex);
         }
     }
 

@@ -42,6 +42,7 @@ public static class DwisIcons
     public const string Port = Icons.Material.Outlined.OpenInNew;
     public const string Password = Icons.Material.Outlined.Key;
     public const string ClearManifests = Icons.Material.Outlined.CleaningServices;
+    public const string ClearGroupData = Icons.Material.Outlined.DeleteSweep;
     public const string Replication = Icons.Material.Filled.Sync;
     public const string ReplicationOff = Icons.Material.Filled.SyncDisabled;
     public const string Connected = Icons.Material.Filled.Link;

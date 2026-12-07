@@ -58,6 +58,7 @@ public static class DwisStates
         DwisIcons.Create => Color.Primary,
         DwisIcons.Update or DwisIcons.Pull => Color.Info,
         DwisIcons.ClearManifests => Color.Warning,
+        DwisIcons.ClearGroupData => Color.Error,
         _ => Color.Default
     };
 }
