@@ -70,4 +70,5 @@ DWIS.Docker.Core  <-  DWIS.Docker.Core.Tests (xUnit)
 - The blackboard image (`digiwells/ddhubserver`) uses `latest`; every other module uses `stable`. When the `latest` tag moves, Docker lists old containers by image id; `ContainerMonitor.ResolveLegacyAsync` resolves the original name from `Config.Image`.
 - `DOCKER_HOST=npipe://...` (from the README's `docker run`) is ignored on Linux with a warning.
 - `MaximumReceiveMessageSize` is raised in the web host because the config editor sends whole JSON files over the circuit.
+- Containers that connect to a hub get `AppSettings.CaCertificateFile` mounted as `/certs/extra-ca.pem` with `SSL_CERT_FILE`. When the setting is empty, `HostEnvironment.EffectiveCaCertificateFile` falls back to the app's own `SSL_CERT_FILE` (from its `docker run -e`), translated from `/home/...` to the host path; a file outside `/home` or a missing one is ignored (the settings dialog warns). Always go through `EffectiveCaCertificateFile`, never read the setting directly.
 - Keep `NORCE_CA.cer` and `hub.docker.cer` in `src/DWIS.Docker/`; the web Dockerfile installs them so Docker Hub and the hub are reachable behind the NORCE firewall.

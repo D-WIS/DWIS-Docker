@@ -25,9 +25,16 @@
                           HelperText="Given to modules as BLACKBOARD_IP so they can reach the blackboard. host.docker.internal works with Docker Desktop." />
 
             <MudTextField @bind-Value="_edit.CaCertificateFile" Label="Extra CA certificate file" Variant="Variant.Outlined"
-                          Placeholder="leave empty unless a hub uses a certificate from a private CA"
+                          Placeholder="@CaFilePlaceholder"
                           Adornment="Adornment.Start" AdornmentIcon="@DwisIcons.Certificate"
                           HelperText="@CaFileHelp" />
+            @if (Env.OwnSslCertFile is { } ownCertFile && InheritedCaFile is null)
+            {
+                <MudAlert Severity="Severity.Warning" Dense>
+                    This app was started with SSL_CERT_FILE=<code>@ownCertFile</code>, but
+                    @(File.Exists(ownCertFile) ? "the file is not under /home, so it cannot be given to the containers." : "that file does not exist, so the app itself does not trust the extra certificates either.")
+                </MudAlert>
+            }
 
             <MudStack Row Spacing="3">
                 <MudNumericField T="int" Value="_pollSeconds" ValueChanged="@(v => _pollSeconds = v)" Label="Polling interval (s)" Min="1" Max="300" Variant="Variant.Outlined" />
@@ -74,8 +81,16 @@
     private bool _saving;
     private IReadOnlyList<string> _errors = [];
 
+    /// <summary>Host path of this app's own SSL_CERT_FILE, used when the field is empty.</summary>
+    private string? InheritedCaFile => Env.InheritedCaCertificateFile(Env.HostVolumesRootOf(_edit));
+
+    private string CaFilePlaceholder => InheritedCaFile is { } f
+        ? $"empty = {f} (SSL_CERT_FILE of this app)"
+        : "leave empty unless a hub uses a certificate from a private CA";
+
     private string CaFileHelp => "PEM file on the HOST (one or more certificates) mounted into blackboards, recorders, players and hub containers as /certs/extra-ca.pem with SSL_CERT_FILE set, so they trust a hub whose HTTPS certificate comes from a company CA."
-        + (Env.IsInContainer ? " Only files under the host volumes root can be checked from here." : "");
+        + (Env.IsInContainer ? " Only files under the host volumes root can be checked from here." : "")
+        + (InheritedCaFile is { } f ? $" Empty = the file this app was started with (SSL_CERT_FILE), that is {f}." : "");
 
     /// <summary>Whether a host file exists, as far as this process can tell. In the container only the volumes root is visible.</summary>
     private bool HostFileExists(string hostPath)

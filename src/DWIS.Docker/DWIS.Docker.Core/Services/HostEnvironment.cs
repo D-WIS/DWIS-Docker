@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using DWIS.Docker.Core.Models;
 using Microsoft.Extensions.Logging;
 
 namespace DWIS.Docker.Core.Services;
@@ -12,6 +13,7 @@ public sealed class HostEnvironment
     public const string DataDirEnvVar = "DWIS_DATA_DIR";
     public const string HostVolumesRootEnvVar = "DWIS_HOST_VOLUMES_ROOT";
     public const string ContainerVolumesMount = "/home";
+    public const string SslCertFileEnvVar = "SSL_CERT_FILE";
 
     private readonly ILogger<HostEnvironment> _logger;
     private string? _detectedHostVolumesRoot;
@@ -24,6 +26,36 @@ public sealed class HostEnvironment
         DataDirectory = ResolveDataDirectory(options.DataDirectory);
         DockerHostEnv = Environment.GetEnvironmentVariable("DOCKER_HOST");
         _detectedHostVolumesRoot = Environment.GetEnvironmentVariable(HostVolumesRootEnvVar);
+        var sslCertFile = Environment.GetEnvironmentVariable(SslCertFileEnvVar);
+        OwnSslCertFile = IsInContainer && !string.IsNullOrWhiteSpace(sslCertFile) ? sslCertFile.Trim() : null;
+    }
+
+    /// <summary>SSL_CERT_FILE this app's container was started with (the README's <c>-e SSL_CERT_FILE=...</c>). Null on a desktop.</summary>
+    public string? OwnSslCertFile { get; }
+
+    /// <summary>
+    /// Host path of <see cref="OwnSslCertFile"/>, so the containers the app creates can trust the same certificates
+    /// as the app itself. Null when it is not set, does not exist, or is outside <c>/home</c> (no host path to mount).
+    /// </summary>
+    public string? InheritedCaCertificateFile(string hostVolumesRoot) =>
+        OwnSslCertFile is { } f && File.Exists(f) ? ToHostPath(f, hostVolumesRoot) : null;
+
+    /// <summary>The certificate file given to containers: the setting, else the app's own SSL_CERT_FILE.</summary>
+    public string? EffectiveCaCertificateFile(AppSettings settings) =>
+        settings.CaCertificateFile ?? InheritedCaCertificateFile(HostVolumesRootOf(settings));
+
+    /// <summary>The host volumes root in use: the setting, else the detected default.</summary>
+    public string HostVolumesRootOf(AppSettings settings) =>
+        string.IsNullOrWhiteSpace(settings.HostVolumesRoot) ? DefaultHostVolumesRoot : settings.HostVolumesRoot!;
+
+    /// <summary>Host path of a file under <c>/home</c> in this container; null for any other path or an unknown root.</summary>
+    public static string? ToHostPath(string containerPath, string hostVolumesRoot)
+    {
+        var prefix = ContainerVolumesMount + "/";
+        if (string.IsNullOrWhiteSpace(hostVolumesRoot) || !containerPath.StartsWith(prefix, StringComparison.Ordinal)) return null;
+        var parts = containerPath[prefix.Length..].Split('/', StringSplitOptions.RemoveEmptyEntries);
+        if (parts.Length == 0 || parts.Any(part => part is "." or "..")) return null;
+        return parts.Aggregate(hostVolumesRoot, ContainerSpecBuilder.JoinHostPath);
     }
 
     public bool IsWindows { get; }
