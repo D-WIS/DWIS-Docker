@@ -33,33 +33,18 @@ internal static class ContainerSpecBuilder
 
     public const string HostGatewayAlias = "host.docker.internal:host-gateway";
 
-    /// <summary>
-    /// Folder where .NET on Linux (Debian, Ubuntu, Alpine) reads trusted root certificates. It loads every
-    /// file in it, PEM or DER, so mounting one file per certificate is enough: no update-ca-certificates needed.
-    /// </summary>
-    public const string CaCertificatesContainerPath = "/etc/ssl/certs";
-
-    /// <summary>Mounts each extra CA certificate read-only into <see cref="CaCertificatesContainerPath"/>.</summary>
-    public static void AddCaCertificates(CreateContainerParameters p, IReadOnlyList<CaCertificate>? certificates)
-    {
-        if (certificates is not { Count: > 0 }) return;
-        p.HostConfig.Binds ??= [];
-        foreach (var c in certificates)
-            p.HostConfig.Binds.Add($"{c.HostPath}:{CaCertificatesContainerPath}/dwis-{Slug(c.FileName)}:ro");
-    }
-
     public static string RecorderContainerName(string recording) => $"recorder-{Slug(recording)}";
     public static string PlayerContainerName(string recording) => $"player-{Slug(recording)}";
 
     /// <summary>Recorder: listens to a hub group and writes chunk files into the mounted recording folder.</summary>
-    public static CreateContainerParameters BuildRecorder(string recording, string imageRef, string hubUrl, string group, string hostFolder, bool addHostGatewayAlias, IReadOnlyList<CaCertificate>? caCertificates = null) =>
-        BuildRecordingTool(KindRecorder, RecorderContainerName(recording), recording, imageRef, hubUrl, group, hostFolder, "--output-folder", addHostGatewayAlias, caCertificates);
+    public static CreateContainerParameters BuildRecorder(string recording, string imageRef, string hubUrl, string group, string hostFolder, bool addHostGatewayAlias) =>
+        BuildRecordingTool(KindRecorder, RecorderContainerName(recording), recording, imageRef, hubUrl, group, hostFolder, "--output-folder", addHostGatewayAlias);
 
     /// <summary>Player: replays the chunk files of the mounted recording folder into a hub group.</summary>
-    public static CreateContainerParameters BuildPlayer(string recording, string imageRef, string hubUrl, string group, string hostFolder, bool addHostGatewayAlias, IReadOnlyList<CaCertificate>? caCertificates = null) =>
-        BuildRecordingTool(KindPlayer, PlayerContainerName(recording), recording, imageRef, hubUrl, group, hostFolder, "--input-folder", addHostGatewayAlias, caCertificates);
+    public static CreateContainerParameters BuildPlayer(string recording, string imageRef, string hubUrl, string group, string hostFolder, bool addHostGatewayAlias) =>
+        BuildRecordingTool(KindPlayer, PlayerContainerName(recording), recording, imageRef, hubUrl, group, hostFolder, "--input-folder", addHostGatewayAlias);
 
-    private static CreateContainerParameters BuildRecordingTool(string kind, string name, string recording, string imageRef, string hubUrl, string group, string hostFolder, string folderOption, bool addHostGatewayAlias, IReadOnlyList<CaCertificate>? caCertificates)
+    private static CreateContainerParameters BuildRecordingTool(string kind, string name, string recording, string imageRef, string hubUrl, string group, string hostFolder, string folderOption, bool addHostGatewayAlias)
     {
         if (string.IsNullOrWhiteSpace(hostFolder))
             throw new DwisDockerException("The host volumes root is not known. Set it in the settings before recording or replaying.");
@@ -87,7 +72,6 @@ internal static class ContainerSpecBuilder
         };
         if (addHostGatewayAlias)
             p.HostConfig.ExtraHosts = [HostGatewayAlias];
-        AddCaCertificates(p, caCertificates);
         return p;
     }
 
@@ -109,7 +93,7 @@ internal static class ContainerSpecBuilder
     public static string LocalHubId(string name) => $"local-{Slug(name).ToLowerInvariant()}";
 
     /// <summary>The SignalR hub server (DWIS.Server.SignalRHub): <c>--path</c>, <c>--source-hubs</c>, <c>--destination-hubs</c>, port 8080.</summary>
-    public static CreateContainerParameters BuildLocalHub(LocalHubSpec spec, string imageRef, string hubId, bool addHostGatewayAlias, IReadOnlyList<CaCertificate>? caCertificates = null)
+    public static CreateContainerParameters BuildLocalHub(LocalHubSpec spec, string imageRef, string hubId, bool addHostGatewayAlias)
     {
         var path = NormalizePath(spec.PathBase);
         var cmd = new List<string> { "--path", path.Length == 0 ? "." : path };
@@ -137,12 +121,11 @@ internal static class ContainerSpecBuilder
         };
         AddPort(p, HubContainerPort, spec.HostPort);
         if (addHostGatewayAlias) p.HostConfig.ExtraHosts = [HostGatewayAlias];
-        AddCaCertificates(p, caCertificates);
         return p;
     }
 
     /// <summary>The standalone replicator (DWIS.Hub.HubReplication): <c>--routes</c>.</summary>
-    public static CreateContainerParameters BuildHubReplication(HubReplicationSpec spec, string imageRef, bool addHostGatewayAlias, IReadOnlyList<CaCertificate>? caCertificates = null)
+    public static CreateContainerParameters BuildHubReplication(HubReplicationSpec spec, string imageRef, bool addHostGatewayAlias)
     {
         if (spec.Routes.Count == 0) throw new DwisDockerException("At least one route is needed.");
         var routes = FormatRoutes(spec.Routes);
@@ -162,7 +145,6 @@ internal static class ContainerSpecBuilder
             HostConfig = new HostConfig()
         };
         if (addHostGatewayAlias) p.HostConfig.ExtraHosts = [HostGatewayAlias];
-        AddCaCertificates(p, caCertificates);
         return p;
     }
 
@@ -275,7 +257,6 @@ internal static class ContainerSpecBuilder
 
         if (ctx.AddHostGatewayAlias)
             p.HostConfig.ExtraHosts = [HostGatewayAlias];
-        AddCaCertificates(p, ctx.CaCertificates);
 
         if (module.IsBlackboard)
         {
@@ -316,8 +297,7 @@ internal static class ContainerSpecBuilder
             if (string.IsNullOrWhiteSpace(ctx.HostVolumesRoot))
                 throw new DwisDockerException("The host volumes root is not known. Set it in the settings before creating modules with a configuration folder.");
             var source = JoinHostPath(ctx.HostVolumesRoot, module.HostFolderName);
-            p.HostConfig.Binds ??= [];
-            p.HostConfig.Binds.Insert(0, $"{source}:{ModuleCatalog.ContainerConfigPath}");
+            p.HostConfig.Binds = [$"{source}:{ModuleCatalog.ContainerConfigPath}"];
         }
 
         if (module.SharedFolders is { Count: > 0 } shared)

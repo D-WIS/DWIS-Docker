@@ -39,17 +39,15 @@ public sealed class HubContainerService : IHubContainerManager
     private readonly IStatusService _status;
     private readonly OperationTracker _operations;
     private readonly HostEnvironment _env;
-    private readonly CaCertificateStore _certificates;
     private readonly ILogger<HubContainerService> _logger;
 
-    public HubContainerService(IDockerService docker, ISettingsStore settings, IStatusService status, OperationTracker operations, HostEnvironment env, CaCertificateStore certificates, ILogger<HubContainerService> logger)
+    public HubContainerService(IDockerService docker, ISettingsStore settings, IStatusService status, OperationTracker operations, HostEnvironment env, ILogger<HubContainerService> logger)
     {
         _docker = docker;
         _settings = settings;
         _status = status;
         _operations = operations;
         _env = env;
-        _certificates = certificates;
         _logger = logger;
     }
 
@@ -92,7 +90,7 @@ public sealed class HubContainerService : IHubContainerManager
         return Track("hub:" + hubId, $"Launching hub {name}", async token =>
         {
             var image = settings.LocalHubImage;
-            var p = ContainerSpecBuilder.BuildLocalHub(spec, image, hubId, LinuxEngine, Certificates);
+            var p = ContainerSpecBuilder.BuildLocalHub(spec, image, hubId, LinuxEngine);
             var id = await CreateAsync(p, image, progress, token).ConfigureAwait(false);
             await _docker.StartAsync(id, token).ConfigureAwait(false);
 
@@ -140,7 +138,7 @@ public sealed class HubContainerService : IHubContainerManager
         return Track("replication:" + name, $"Starting replication {name}", async token =>
         {
             var image = _settings.Current.HubReplicationImage;
-            var p = ContainerSpecBuilder.BuildHubReplication(spec with { Name = name }, image, LinuxEngine, Certificates);
+            var p = ContainerSpecBuilder.BuildHubReplication(spec with { Name = name }, image, LinuxEngine);
             var id = await CreateAsync(p, image, progress, token).ConfigureAwait(false);
             await _docker.StartAsync(id, token).ConfigureAwait(false);
         }, ct);
@@ -160,21 +158,19 @@ public sealed class HubContainerService : IHubContainerManager
     {
         var name = hub.Container.Labels.GetValueOrDefault(ContainerSpecBuilder.LabelName, hub.Container.Name);
         var spec = new LocalHubSpec(name, hub.HostPort, hub.PathBase, hub.Sources, hub.Destinations);
-        var p = ContainerSpecBuilder.BuildLocalHub(spec, hub.Container.ImageRef, hub.HubId, LinuxEngine, Certificates);
+        var p = ContainerSpecBuilder.BuildLocalHub(spec, hub.Container.ImageRef, hub.HubId, LinuxEngine);
         p.Name = hub.Container.Name;
         return DockerRunCommandFormatter.Format(p);
     }
 
     public string RunCommand(HubReplicationInfo replication)
     {
-        var p = ContainerSpecBuilder.BuildHubReplication(new HubReplicationSpec(replication.Name, replication.Routes), replication.Container.ImageRef, LinuxEngine, Certificates);
+        var p = ContainerSpecBuilder.BuildHubReplication(new HubReplicationSpec(replication.Name, replication.Routes), replication.Container.ImageRef, LinuxEngine);
         p.Name = replication.Container.Name;
         return DockerRunCommandFormatter.Format(p);
     }
 
     // ---------------------------------------------------------------- helpers
-
-    private IReadOnlyList<CaCertificate> Certificates => _certificates.ForContainers(LinuxEngine);
 
     private bool LinuxEngine => string.Equals(_status.Current.Engine.OsType, "linux", StringComparison.OrdinalIgnoreCase);
 

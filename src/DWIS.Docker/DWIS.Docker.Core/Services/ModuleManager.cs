@@ -65,7 +65,6 @@ public sealed class ModuleManager : IModuleManager
     private readonly IConfigFileService _config;
     private readonly OperationTracker _operations;
     private readonly HostEnvironment _env;
-    private readonly CaCertificateStore _certificates;
     private readonly ILogger<ModuleManager> _logger;
     private readonly CancellationToken _shutdown;
     private readonly ConcurrentDictionary<string, SemaphoreSlim> _locks = new();
@@ -77,7 +76,6 @@ public sealed class ModuleManager : IModuleManager
         IConfigFileService config,
         OperationTracker operations,
         HostEnvironment env,
-        CaCertificateStore certificates,
         ILogger<ModuleManager> logger,
         IHostApplicationLifetime? lifetime = null)
     {
@@ -87,7 +85,6 @@ public sealed class ModuleManager : IModuleManager
         _config = config;
         _operations = operations;
         _env = env;
-        _certificates = certificates;
         _logger = logger;
         _shutdown = lifetime?.ApplicationStopping ?? CancellationToken.None;
     }
@@ -104,7 +101,7 @@ public sealed class ModuleManager : IModuleManager
         var root = string.IsNullOrWhiteSpace(s.HostVolumesRoot) ? _env.DefaultHostVolumesRoot : s.HostVolumesRoot!;
         var engine = _status.Current.Engine;
         var linuxEngine = string.Equals(engine.OsType, "linux", StringComparison.OrdinalIgnoreCase);
-        return new RunContext(s.BlackboardHostIp, root, replication, linuxEngine, CaCertificates: _certificates.ForContainers(linuxEngine));
+        return new RunContext(s.BlackboardHostIp, root, replication, linuxEngine);
     }
 
     // ---------------------------------------------------------------- create / update
