@@ -60,7 +60,7 @@ When a hub is served over HTTPS with a certificate issued by a private CA (for e
    ```
 
    If the `dwis-docker` container already exists, remove it first with `docker rm -f dwis-docker`: a variable cannot be added to an existing container. The settings are not lost, they are in `C:\Volumes\dwis-docker`. **Update application** keeps the variable.
-4. **Set the *Extra CA certificate file* setting** (gear icon) to the path of the same file **on the host**, here `C:\Volumes\dwis-docker\company-ca.pem`. Every container the app creates that connects to a hub then gets the file mounted as `/certs/extra-ca.pem` with `SSL_CERT_FILE` pointing at it. Containers created before the setting was changed do not have it: delete and create them again, or use **update image**.
+4. **Nothing else to set.** Every container the app creates that connects to a hub gets the same file, mounted as `/certs/extra-ca.pem` with `SSL_CERT_FILE` pointing at it: when the *Extra CA certificate file* setting (gear icon) is empty, the app uses the file it was started with, translated to its path on the host (here `C:\Volumes\dwis-docker\company-ca.pem`). This works because the file is under `/home`; the settings dialog shows the file in use, and warns when the file given with `-e` does not exist. Fill in the setting only to give the containers a different file. Containers created before do not have it: delete and create them again, or use **update image**.
 
 The certificates in the file are trusted in addition to the public CAs. Hubs with a public certificate need none of this: use the plain command and leave the setting empty. The Windows desktop version (section 5) uses the Windows certificate store for its own connection, so only steps 1, 2 and 4 apply to it.
 
@@ -93,7 +93,7 @@ A few things to know about this setup:
 - Links to module web apps (Log view, Blackboard explorer, …) point to `localhost:<port>`. To open them from your PC, forward their ports too, for example `-L 5276:localhost:5276 -L 5277:localhost:5277` on the same `ssh` command.
 - The OPC-UA endpoint of a blackboard (`opc.tcp://localhost:48030`) can be forwarded the same way with `-L 48030:localhost:48030`.
 - On a Linux host, the **Blackboard host IP** setting (default `host.docker.internal`) may have to be changed to the host's IP on the Docker bridge, usually `172.17.0.1`, so that modules can reach the blackboard.
-- For a hub with a company certificate, follow [the steps above](#hubs-with-a-certificate-from-a-company-ca) with the file in `~/Volumes/dwis-docker/`. The extra `-e SSL_CERT_FILE=/home/dwis-docker/company-ca.pem` line is the same, and the *Extra CA certificate file* setting is the full path on the remote machine, for example `/home/<user>/Volumes/dwis-docker/company-ca.pem`.
+- For a hub with a company certificate, follow [the steps above](#hubs-with-a-certificate-from-a-company-ca) with the file in `~/Volumes/dwis-docker/`. The extra `-e SSL_CERT_FILE=/home/dwis-docker/company-ca.pem` line is the same; the containers the app creates get the file as well, without setting anything.
 - Do not expose the Docker API itself (port 2375) to the network as a shortcut. The app has no TLS settings, and an open Docker API gives root access to the machine.
 
 ## 2. The tabs
@@ -105,7 +105,7 @@ A few things to know about this setup:
 - **DWIS modules** — scheduler, microstates, composer and the ADCS bridges, each with an inline editor for its `config.json`.
 - **Clients** and **Advisors** — the web applications and advisor services. Each can run several times, one container per blackboard: when you create one you pick the blackboard it talks to (identified by its container name, with its OPC UA port shown next to it), and the container gets `BLACKBOARD_IP` and `BLACKBOARD_PORT` accordingly. The table shows one row per container with its blackboard, the blackboard port and a link to the app's own host port (the next free port from the module's default). The **new instance** button on a row creates another container of the same application against another blackboard.
 
-**Hubs with a certificate from a company CA** need two extra things: one more line in the `docker run` command of the app, and the **Extra CA certificate file** setting (gear icon) for the containers the app launches. The steps are in [section 1](#hubs-with-a-certificate-from-a-company-ca).
+**Hubs with a certificate from a company CA** need one more line in the `docker run` command of the app; the containers the app launches get the same certificate (or the file in the **Extra CA certificate file** setting, if set). The steps are in [section 1](#hubs-with-a-certificate-from-a-company-ca).
 
 Every container row has a **copy docker run command** button (terminal icon). It copies the `docker run` line equivalent to what the app creates for that container (image, name, ports, environment variables, bind mounts, labels and arguments), so the same container can be started by hand or in a script.
 
