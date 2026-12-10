@@ -36,7 +36,7 @@
     </MudTooltip>
     @if (OnUpdateImage.HasDelegate)
     {
-        <MudTooltip Text="@(Container is null ? "Pull image and create" : "Update image and recreate")">
+        <MudTooltip Text="@(Container is null ? $"{GetVerb} image and create" : "Update image and recreate")">
             <MudIconButton Icon="@DwisIcons.Update" Color="Color.Info" Size="Size.Small" OnClick="OnUpdateImage" Disabled="IsBusy" />
         </MudTooltip>
     }

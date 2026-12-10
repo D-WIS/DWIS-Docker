@@ -185,7 +185,8 @@ public sealed class UiActionRunner : IDisposable
     private void OnProgress(PullProgress p)
     {
         var now = DateTime.UtcNow;
-        var done = p.Status.StartsWith("Pull complete", StringComparison.OrdinalIgnoreCase) && p.LayerId is null;
+        var done = (p.Status.StartsWith("Pull complete", StringComparison.OrdinalIgnoreCase)
+                    || p.Status.StartsWith("Load complete", StringComparison.OrdinalIgnoreCase)) && p.LayerId is null;
         if (!done && now - _lastProgressPublish < TimeSpan.FromMilliseconds(250)) return;
         _lastProgressPublish = now;
         ProgressText = p.LayerId is null ? $"{p.ImageRef}: {p.Status}" : $"{p.ImageRef}: {p.Status} ({p.LayerId})";

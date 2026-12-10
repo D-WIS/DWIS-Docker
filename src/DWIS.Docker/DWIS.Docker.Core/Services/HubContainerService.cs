@@ -176,11 +176,7 @@ public sealed class HubContainerService : IHubContainerManager
 
     private async Task<string> CreateAsync(CreateContainerParameters p, string imageRef, IProgress<PullProgress>? progress, CancellationToken ct)
     {
-        var repo = ContainerSpecBuilder.ImageRepo(imageRef);
-        var tag = imageRef.Length > repo.Length + 1 ? imageRef[(repo.Length + 1)..] : "latest";
-        var images = await _docker.ListImagesAsync(ct).ConfigureAwait(false);
-        if (!images.Any(i => i.RepoTags.Contains(imageRef, StringComparer.OrdinalIgnoreCase)))
-            await _docker.PullImageAsync(repo, tag, progress, ct).ConfigureAwait(false);
+        await _docker.EnsureImageAsync(imageRef, progress, ct).ConfigureAwait(false);
         return await _docker.CreateRawAsync(p, ct).ConfigureAwait(false);
     }
 

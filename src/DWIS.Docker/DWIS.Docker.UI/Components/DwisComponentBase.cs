@@ -25,6 +25,12 @@ public abstract class DwisComponentBase : ComponentBase, IDisposable
 
     protected StatusSnapshot Snapshot => Status.Current;
     protected AppSettings AppSettings => Settings.Current;
+
+    /// <summary>True when images are loaded from tarballs in the images folder instead of pulled from Docker Hub.</summary>
+    protected bool ImagesFromFolder => AppSettings.ImageSource == ImageSource.LocalFolder;
+
+    /// <summary>"Pull" or "Load", for button and dialog texts.</summary>
+    protected string GetVerb => DwisStates.ImageVerb(AppSettings.ImageSource);
     protected bool IsBusy => Actions.IsBusy;
 
     protected override void OnInitialized()

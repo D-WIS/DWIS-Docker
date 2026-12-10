@@ -194,17 +194,45 @@ public sealed class ModuleManager : IModuleManager
     private async Task RecreateAsync(ModuleDefinition module, RunContext ctx, ContainerInfo? existing, IProgress<PullProgress>? progress, CancellationToken ct)
     {
         var wasRunning = existing?.IsRunning == true;
+        // The new image is fetched first: a failed pull or a missing tarball then leaves the container untouched.
+        // Fetching moves the tag to the new image; the old one stays, without a name, for the containers that still use it.
+        var fromTarball = _settings.Current.ImageSource == ImageSource.LocalFolder;
+        await _docker.AcquireImageAsync(module.ImageRef, progress, ct).ConfigureAwait(false);
         if (existing is not null)
         {
             if (wasRunning) await _docker.StopAsync(existing.Id, ct).ConfigureAwait(false);
             await _docker.RemoveAsync(existing.Id, force: true, ct).ConfigureAwait(false);
         }
-        await _docker.RemoveImageAsync(module.ImageRef, force: false, ct).ConfigureAwait(false);
-        await _docker.PullImageAsync(module.ImageRepo, module.ImageTag, progress, ct).ConfigureAwait(false);
         await _config.EnsureDefaultAsync(module, ct).ConfigureAwait(false);
         var created = await _docker.CreateContainerAsync(module, ctx, progress, ct).ConfigureAwait(false);
+        // Images loaded from the local folder are never removed: Docker Hub is not there to get them back.
+        if (!fromTarball && existing is not null)
+            await RemoveReplacedImageAsync(existing.ImageId, created.ImageId, ct).ConfigureAwait(false);
         if (wasRunning || existing is null)
             await _docker.StartAsync(created.Id, ct).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Removes the image a recreated container used before, once it is of no use: replaced by a newer one,
+    /// left without a tag, and used by no other container. Never fails the update.
+    /// </summary>
+    private async Task RemoveReplacedImageAsync(string oldImageId, string newImageId, CancellationToken ct)
+    {
+        if (string.IsNullOrEmpty(oldImageId) || string.Equals(oldImageId, newImageId, StringComparison.OrdinalIgnoreCase)) return;
+        try
+        {
+            var images = await _docker.ListImagesAsync(ct).ConfigureAwait(false);
+            var old = images.FirstOrDefault(i => string.Equals(i.ImageId, oldImageId, StringComparison.OrdinalIgnoreCase));
+            if (old is null || old.RepoTags.Any(t => !t.StartsWith("<none>", StringComparison.Ordinal))) return;
+            var containers = await _docker.ListContainersAsync(ct).ConfigureAwait(false);
+            if (containers.Any(c => string.Equals(c.ImageId, oldImageId, StringComparison.OrdinalIgnoreCase))) return;
+            if (await _docker.RemoveImageAsync(oldImageId, force: false, ct).ConfigureAwait(false))
+                _logger.LogInformation("Removed the replaced image {Image}", oldImageId);
+        }
+        catch (DwisDockerException ex)
+        {
+            _logger.LogWarning("Could not clean up the replaced image {Image}: {Message}", oldImageId, ex.UserMessage);
+        }
     }
 
     public async Task<IReadOnlyList<OperationFailure>> CreateMissingAsync(IEnumerable<ModuleDefinition> modules, IProgress<PullProgress>? progress = null, CancellationToken ct = default)

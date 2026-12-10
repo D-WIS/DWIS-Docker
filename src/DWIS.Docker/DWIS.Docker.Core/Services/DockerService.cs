@@ -33,12 +33,32 @@ public interface IDockerService
     Task<string> GetLogsAsync(string containerId, int tailLines, CancellationToken ct = default);
 
     Task PullImageAsync(string repo, string tag, IProgress<PullProgress>? progress, CancellationToken ct = default);
+
+    /// <summary><c>docker load</c> of a tarball (<c>docker save</c> output) this process can read.</summary>
+    Task LoadImageAsync(string tarballPath, IProgress<PullProgress>? progress, CancellationToken ct = default);
+
+    /// <summary>
+    /// Gets a fresh copy of the image from the configured source: pulls it from Docker Hub, or loads its tarball
+    /// from the images folder (<see cref="AppSettings.ImageSource"/>). Throws when the local folder has no tarball for it.
+    /// </summary>
+    Task AcquireImageAsync(string imageRef, IProgress<PullProgress>? progress, CancellationToken ct = default);
+
+    /// <summary>Does nothing when the image is present; otherwise <see cref="AcquireImageAsync"/>.</summary>
+    Task EnsureImageAsync(string imageRef, IProgress<PullProgress>? progress, CancellationToken ct = default);
+
     Task<bool> RemoveImageAsync(string imageRef, bool force, CancellationToken ct = default);
 
-    /// <summary>Stops, removes, re-pulls and recreates every container of the image, keeping name and config. Used by the updater.</summary>
-    Task RecreateContainersOfImageAsync(string imageRef, IProgress<PullProgress>? progress, CancellationToken ct = default);
+    /// <summary>
+    /// Stops, removes and recreates every container of the image, keeping name and config. Used by the updater.
+    /// With <paramref name="pull"/> the image is removed and pulled again in between; without it the image is
+    /// expected to be fresh already (loaded from a tarball by the app before it started the updater).
+    /// </summary>
+    Task RecreateContainersOfImageAsync(string imageRef, bool pull, IProgress<PullProgress>? progress, CancellationToken ct = default);
 
-    /// <summary>Starts a throwaway updater container that will recreate this app's container.</summary>
+    /// <summary>
+    /// Starts a throwaway updater container that will recreate this app's container. With the local-folder image
+    /// source both images are loaded from their tarballs first and the updater is told not to pull.
+    /// </summary>
     Task LaunchSelfUpdaterAsync(string appImageRef, string updaterImageRef, CancellationToken ct = default);
 
     /// <summary>Inside the container: inspects the app's own container and returns the host path mounted on /home.</summary>
@@ -49,15 +69,17 @@ public sealed class DockerService : IDockerService, IDisposable
 {
     private readonly ISettingsStore _settings;
     private readonly HostEnvironment _env;
+    private readonly ImageTarballCatalog _tarballs;
     private readonly ILogger<DockerService> _logger;
     private readonly object _gate = new();
     private DockerClient? _client;
     private string? _clientEndpoint;
 
-    public DockerService(ISettingsStore settings, HostEnvironment env, ILogger<DockerService> logger)
+    public DockerService(ISettingsStore settings, HostEnvironment env, ImageTarballCatalog tarballs, ILogger<DockerService> logger)
     {
         _settings = settings;
         _env = env;
+        _tarballs = tarballs;
         _logger = logger;
         _settings.Changed += (_, _) => InvalidateClient();
     }
@@ -155,7 +177,7 @@ public sealed class DockerService : IDockerService, IDisposable
     public async Task<ContainerInfo> CreateContainerAsync(ModuleDefinition module, RunContext ctx, IProgress<PullProgress>? progress, CancellationToken ct = default)
     {
         var spec = ContainerSpecBuilder.Build(module, ctx);
-        await EnsureImageAsync(module.ImageRepo, module.ImageTag, progress, ct).ConfigureAwait(false);
+        await EnsureImageAsync(module.ImageRef, progress, ct).ConfigureAwait(false);
         var response = await Run(() => Client.Containers.CreateContainerAsync(spec, ct), $"create container '{spec.Name}'").ConfigureAwait(false);
         foreach (var w in response.Warnings ?? [])
             _logger.LogWarning("Docker warning creating {Name}: {Warning}", spec.Name, w);
@@ -242,28 +264,66 @@ public sealed class DockerService : IDockerService, IDisposable
         }
     }
 
-    private async Task EnsureImageAsync(string repo, string tag, IProgress<PullProgress>? progress, CancellationToken ct)
+    public async Task LoadImageAsync(string tarballPath, IProgress<PullProgress>? progress, CancellationToken ct = default)
     {
-        var imageRef = $"{repo}:{tag}";
-        var images = await ListImagesAsync(ct).ConfigureAwait(false);
-        if (images.Any(i => i.RepoTags.Contains(imageRef, StringComparer.OrdinalIgnoreCase))) return;
+        var fileName = Path.GetFileName(tarballPath);
+        var aggregator = new PullProgressAggregator(fileName, progress);
+        try
+        {
+            await using var stream = new FileStream(tarballPath, FileMode.Open, FileAccess.Read, FileShare.Read, 1 << 16, useAsync: true);
+            await Client.Images.LoadImageAsync(new ImageLoadParameters { Quiet = false }, stream, aggregator, ct).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            var message = ex is IOException or UnauthorizedAccessException ? ex.Message : Translate(ex).UserMessage;
+            throw new ImageLoadException($"Could not load {fileName}: {message}", ex);
+        }
+        if (aggregator.Error is { } error)
+            throw new ImageLoadException($"Could not load {fileName}: {error}");
+        progress?.Report(new PullProgress(fileName, "Load complete", null, null, null, 1.0));
+    }
+
+    public async Task AcquireImageAsync(string imageRef, IProgress<PullProgress>? progress, CancellationToken ct = default)
+    {
+        if (_settings.Current.ImageSource == ImageSource.LocalFolder)
+        {
+            var tarball = await _tarballs.FindAsync(imageRef, ct).ConfigureAwait(false)
+                          ?? throw new ImageLoadException(
+                              $"No tarball holds {imageRef} in {_tarballs.DirectoryOnHost}. Save it there with 'docker save {imageRef} -o <file>.tar', " +
+                              "or switch the image source to Docker Hub in the settings.");
+            _logger.LogInformation("Loading {Image} from {File}", imageRef, tarball.FileName);
+            await LoadImageAsync(tarball.Path, progress, ct).ConfigureAwait(false);
+            return;
+        }
+        var (repo, tag) = SplitRef(imageRef);
         await PullImageAsync(repo, tag, progress, ct).ConfigureAwait(false);
+    }
+
+    public async Task EnsureImageAsync(string imageRef, IProgress<PullProgress>? progress, CancellationToken ct = default)
+    {
+        var images = await ListImagesAsync(ct).ConfigureAwait(false);
+        var wanted = ImageTarballCatalog.NormalizeRef(imageRef);
+        if (images.Any(i => i.RepoTags.Any(t => string.Equals(ImageTarballCatalog.NormalizeRef(t), wanted, StringComparison.OrdinalIgnoreCase)))) return;
+        await AcquireImageAsync(imageRef, progress, ct).ConfigureAwait(false);
     }
 
     // ---------------------------------------------------------------- updater
 
-    public async Task RecreateContainersOfImageAsync(string imageRef, IProgress<PullProgress>? progress, CancellationToken ct = default)
+    public async Task RecreateContainersOfImageAsync(string imageRef, bool pull, IProgress<PullProgress>? progress, CancellationToken ct = default)
     {
+        // Match on the image the container was created from (Config.Image): once the tag has moved to a newly
+        // loaded image, Docker lists the old containers by image id instead of by name.
         var all = await Run(() => Client.Containers.ListContainersAsync(new ContainersListParameters { All = true }, ct)).ConfigureAwait(false);
-        var targets = all.Where(c => string.Equals(c.Image, imageRef, StringComparison.OrdinalIgnoreCase)).ToList();
-        _logger.LogInformation("Recreating {Count} container(s) of {Image}", targets.Count, imageRef);
-
         var kept = new List<(string name, bool wasRunning, ContainerInspectResponse inspect)>();
-        foreach (var c in targets)
+        foreach (var c in all)
         {
+            var listed = string.Equals(c.Image, imageRef, StringComparison.OrdinalIgnoreCase);
+            if (!listed && !c.Image.StartsWith("sha256:", StringComparison.OrdinalIgnoreCase)) continue;
             var ins = await InspectAsync(c.ID, ct).ConfigureAwait(false);
+            if (!listed && !string.Equals(ins.Config?.Image, imageRef, StringComparison.OrdinalIgnoreCase)) continue;
             kept.Add((ins.Name.TrimStart('/'), ins.State?.Running == true, ins));
         }
+        _logger.LogInformation("Recreating {Count} container(s) of {Image}", kept.Count, imageRef);
 
         foreach (var (name, wasRunning, ins) in kept)
         {
@@ -276,9 +336,12 @@ public sealed class DockerService : IDockerService, IDisposable
             await RemoveAsync(ins.ID, force: true, ct).ConfigureAwait(false);
         }
 
-        await RemoveImageAsync(imageRef, force: true, ct).ConfigureAwait(false);
-        var (repo, tag) = SplitRef(imageRef);
-        await PullImageAsync(repo, tag, progress, ct).ConfigureAwait(false);
+        if (pull)
+        {
+            await RemoveImageAsync(imageRef, force: true, ct).ConfigureAwait(false);
+            var (repo, tag) = SplitRef(imageRef);
+            await PullImageAsync(repo, tag, progress, ct).ConfigureAwait(false);
+        }
 
         foreach (var (name, wasRunning, ins) in kept)
         {
@@ -305,16 +368,23 @@ public sealed class DockerService : IDockerService, IDisposable
         }
     }
 
+    /// <summary>Updater argument: the image is already loaded, recreate the containers without pulling.</summary>
+    public const string NoPullArgument = "--no-pull";
+
     public async Task LaunchSelfUpdaterAsync(string appImageRef, string updaterImageRef, CancellationToken ct = default)
     {
-        var (repo, tag) = SplitRef(updaterImageRef);
-        await PullImageAsync(repo, tag, null, ct).ConfigureAwait(false);
+        // Both loads happen before anything is removed, so a missing tarball stops the update harmlessly.
+        // Loading the app image moves its tag to the new image; this container keeps running on the old one.
+        var fromTarballs = _settings.Current.ImageSource == ImageSource.LocalFolder;
+        await AcquireImageAsync(updaterImageRef, null, ct).ConfigureAwait(false);
+        if (fromTarballs)
+            await AcquireImageAsync(appImageRef, null, ct).ConfigureAwait(false);
 
         var p = new CreateContainerParameters
         {
             Name = $"dwis-app-update-{DateTimeOffset.UtcNow.ToUnixTimeSeconds()}",
             Image = updaterImageRef,
-            Cmd = [appImageRef],
+            Cmd = fromTarballs ? [appImageRef, NoPullArgument] : [appImageRef],
             User = "root",
             Tty = true,
             HostConfig = new HostConfig

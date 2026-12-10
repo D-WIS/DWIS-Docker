@@ -50,7 +50,7 @@
             }
         </MudTd>
         <MudTd DataLabel="Image">
-            <StateChip Look="DwisStates.Image(context.Status.ImageStatus, context.Status.ImagePresent)" />
+            <StateChip Look="DwisStates.Image(context.Status.ImageStatus, context.Status.ImagePresent, Snapshot.ImageSource)" />
         </MudTd>
         <MudTd DataLabel="Details">
             @if (context.Module.IsBlackboard)
@@ -226,7 +226,7 @@
         if (row.Container is { } c)
         {
             var ok = await ConfirmAsync("Update image",
-                $"Pull the latest {module.ImageRef} and recreate the container '{c.Name}'?\nIt will be started again if it is running now.",
+                $"{GetVerb} the latest {module.ImageRef} and recreate the container '{c.Name}'?\nIt will be started again if it is running now.",
                 "Update", Color.Info);
             if (!ok) return;
             if (row.Instance is { } instance && c.Id != row.Status.Container?.Id)

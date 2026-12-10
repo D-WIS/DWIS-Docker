@@ -9,7 +9,7 @@
     <MudTooltip Text="Refresh now">
         <MudIconButton Icon="@DwisIcons.Refresh" Size="Size.Small" OnClick="Refresh" Disabled="IsBusy" />
     </MudTooltip>
-    <MudTooltip Text="Ask the registry whether newer images exist">
+    <MudTooltip Text="@(ImagesFromFolder ? "Look in the images folder for newer tarballs" : "Ask the registry whether newer images exist")">
         <MudButton StartIcon="@DwisIcons.CheckUpdates" Size="Size.Small" Variant="Variant.Text" OnClick="CheckUpdates" Disabled="IsBusy">Check for updates</MudButton>
     </MudTooltip>
 
@@ -34,7 +34,9 @@
 
     private Task Refresh() => Actions.QueryAsync(ct => Status.RefreshAsync(ct).ContinueWith(_ => true, ct));
 
-    private Task CheckUpdates() => RunAsync(ct => Status.CheckForUpdatesAsync(ct), "Registry checked.", "Checking the registry for newer images");
+    private Task CheckUpdates() => RunAsync(ct => Status.CheckForUpdatesAsync(ct),
+        ImagesFromFolder ? "Images folder checked." : "Registry checked.",
+        ImagesFromFolder ? "Checking the images folder for newer tarballs" : "Checking the registry for newer images");
 
     private async Task CreateMissing()
     {

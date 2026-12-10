@@ -29,6 +29,7 @@ public sealed class ContainerMonitor : IStatusService, IHostedService, IDisposab
     private readonly OperationTracker _operations;
     private readonly HostEnvironment _env;
     private readonly RecordingScanner _recordings;
+    private readonly ImageTarballCatalog _tarballs;
     private readonly ILogger<ContainerMonitor> _logger;
 
     private readonly SemaphoreSlim _refreshLock = new(1, 1);
@@ -49,6 +50,7 @@ public sealed class ContainerMonitor : IStatusService, IHostedService, IDisposab
         OperationTracker operations,
         HostEnvironment env,
         RecordingScanner recordings,
+        ImageTarballCatalog tarballs,
         ILogger<ContainerMonitor> logger)
     {
         _docker = docker;
@@ -58,6 +60,7 @@ public sealed class ContainerMonitor : IStatusService, IHostedService, IDisposab
         _operations = operations;
         _env = env;
         _recordings = recordings;
+        _tarballs = tarballs;
         _logger = logger;
         _operations.Changed += OnOperationsChanged;
         _settings.Changed += (_, _) => Wake();
@@ -74,7 +77,9 @@ public sealed class ContainerMonitor : IStatusService, IHostedService, IDisposab
         if (_loop is not null) return Task.CompletedTask;
         _loopCts = new CancellationTokenSource();
         _loop = Task.Run(() => LoopAsync(_loopCts.Token), CancellationToken.None);
-        _ = FetchRegistryAsync(force: false, _loopCts.Token);
+        if (_settings.Current.ImageSource == ImageSource.DockerHub)
+            _ = FetchRegistryAsync(force: false, _loopCts.Token);
+        _tarballs.EnsureDirectory();
         return Task.CompletedTask;
     }
 
@@ -148,7 +153,9 @@ public sealed class ContainerMonitor : IStatusService, IHostedService, IDisposab
 
     public async Task CheckForUpdatesAsync(CancellationToken ct = default)
     {
-        await FetchRegistryAsync(force: true, ct).ConfigureAwait(false);
+        // From the local folder the next refresh rescans the tarballs; Docker Hub is never contacted.
+        if (_settings.Current.ImageSource == ImageSource.DockerHub)
+            await FetchRegistryAsync(force: true, ct).ConfigureAwait(false);
         await RefreshAsync(ct).ConfigureAwait(false);
     }
 
@@ -242,6 +249,8 @@ public sealed class ContainerMonitor : IStatusService, IHostedService, IDisposab
         }
 
         var settings = _settings.Current;
+        var fromTarballs = settings.ImageSource == ImageSource.LocalFolder;
+        var tarballs = fromTarballs ? await _tarballs.ScanAsync(ct).ConfigureAwait(false) : [];
         var target = settings.ReplicationEnabled ? settings.ReplicationHub : null;
         var expectedHub = target?.UrlForContainers;
         var expectedGroup = target is null ? null : settings.ReplicationGroup;
@@ -292,7 +301,9 @@ public sealed class ContainerMonitor : IStatusService, IHostedService, IDisposab
             }
 
             imagesByTag.TryGetValue(module.ImageRef, out var local);
-            var imageStatus = RegistryCache.Compare(local, _registry.Peek(module.ImageRef));
+            var imageStatus = fromTarballs
+                ? RegistryCache.CompareWithTarball(local, ImageTarballCatalog.Find(tarballs, module.ImageRef))
+                : RegistryCache.Compare(local, _registry.Peek(module.ImageRef));
 
             modules.Add(new ModuleStatus(
                 module,
@@ -305,7 +316,7 @@ public sealed class ContainerMonitor : IStatusService, IHostedService, IDisposab
                 instances));
         }
 
-        if (ModuleCatalog.All.Any(m => !_registry.IsFresh(m.ImageRef)))
+        if (!fromTarballs && ModuleCatalog.All.Any(m => !_registry.IsFresh(m.ImageRef)))
             _ = FetchRegistryAsync(force: false, _loopCts?.Token ?? ct);
 
         IReadOnlyList<RecordingInfo> recordings;
@@ -322,7 +333,7 @@ public sealed class ContainerMonitor : IStatusService, IHostedService, IDisposab
         var localHubs = ContainerSpecBuilder.ScanLocalHubs(containers);
         var replications = ContainerSpecBuilder.ScanHubReplications(containers);
 
-        return new StatusSnapshot(now, engine, modules, blackboards, recordings, localHubs, replications, _operations.Current);
+        return new StatusSnapshot(now, engine, modules, blackboards, recordings, localHubs, replications, _operations.Current, settings.ImageSource);
     }
 
     /// <summary>

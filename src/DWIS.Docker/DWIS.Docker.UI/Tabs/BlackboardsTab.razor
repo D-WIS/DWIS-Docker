@@ -140,7 +140,7 @@
         var targets = _selected.ToList();
         var names = string.Join("\n", targets.Select(b => " - " + b.Container.Name));
         var ok = await ConfirmAsync("Update images",
-            $"Pull the latest image and recreate {targets.Count} blackboard(s) with the same port, hub and group?\n{names}",
+            $"{GetVerb} the latest image and recreate {targets.Count} blackboard(s) with the same port, hub and group?\n{names}",
             "Update", Color.Info);
         if (!ok) return;
         var steps = targets
@@ -164,7 +164,7 @@
     private async Task UpdateImage(BlackboardInfo bb)
     {
         var ok = await ConfirmAsync("Update image",
-            $"Pull the latest {bb.Container.ImageRef} and recreate '{bb.Container.Name}' with the same port, hub and group?",
+            $"{GetVerb} the latest {bb.Container.ImageRef} and recreate '{bb.Container.Name}' with the same port, hub and group?",
             "Update", Color.Info);
         if (!ok) return;
         await RunAsync(ct => Modules.UpdateBlackboardImageAsync(bb, Actions.Progress, ct), $"{bb.Container.Name} updated.", $"Updating {bb.Container.Name}", bb.Container.Id);

@@ -2,6 +2,10 @@ using System.Text.Json.Serialization;
 
 namespace DWIS.Docker.Core.Models;
 
+/// <summary>Where images come from: Docker Hub, or tarballs (<c>docker save</c> output) in the local images folder.</summary>
+[JsonConverter(typeof(JsonStringEnumConverter<ImageSource>))]
+public enum ImageSource { DockerHub, LocalFolder }
+
 /// <summary>User settings, persisted as JSON by <see cref="Services.ISettingsStore"/>.</summary>
 public sealed class AppSettings
 {
@@ -28,6 +32,12 @@ public sealed class AppSettings
     public string? ReplicationHubId { get; set; } = HubDefinition.Norce.Id;
     public string ReplicationGroup { get; set; } = "default";
     public string? ReplicationGroupPassword { get; set; }
+
+    /// <summary>
+    /// Docker Hub (pull) or local folder (<c>docker load</c> of the tarballs in <c>&lt;volumes root&gt;/dwis-docker/images</c>).
+    /// In local-folder mode the app never contacts Docker Hub.
+    /// </summary>
+    public ImageSource ImageSource { get; set; } = ImageSource.DockerHub;
 
     public TimeSpan PollingInterval { get; set; } = TimeSpan.FromSeconds(5);
     public TimeSpan RegistryCheckInterval { get; set; } = TimeSpan.FromMinutes(30);
@@ -91,6 +101,7 @@ public sealed class AppSettings
         ReplicationHubId = ReplicationHubId,
         ReplicationGroup = ReplicationGroup,
         ReplicationGroupPassword = ReplicationGroupPassword,
+        ImageSource = ImageSource,
         PollingInterval = PollingInterval,
         RegistryCheckInterval = RegistryCheckInterval,
         LogTailLines = LogTailLines,
