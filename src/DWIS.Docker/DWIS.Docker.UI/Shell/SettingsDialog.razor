@@ -2,6 +2,7 @@
 @inject ISettingsStore Settings
 @inject HostEnvironment Env
 @inject ISnackbar Snackbar
+@inject ImageTarballCatalog Tarballs
 
 <MudDialog>
     <TitleContent>
@@ -34,6 +35,17 @@
                     This app was started with SSL_CERT_FILE=<code>@ownCertFile</code>, but
                     @(File.Exists(ownCertFile) ? "the file is not under /home, so it cannot be given to the containers." : "that file does not exist, so the app itself does not trust the extra certificates either.")
                 </MudAlert>
+            }
+
+            <MudSelect T="ImageSource" @bind-Value="_edit.ImageSource" Label="Image source" Variant="Variant.Outlined"
+                       AdornmentIcon="@DwisIcons.Docker" Adornment="Adornment.Start"
+                       HelperText="@ImageSourceHelp">
+                <MudSelectItem Value="ImageSource.DockerHub">Docker Hub (pull)</MudSelectItem>
+                <MudSelectItem Value="ImageSource.LocalFolder">Local folder (load tarballs)</MudSelectItem>
+            </MudSelect>
+            @if (_edit.ImageSource == ImageSource.LocalFolder && ImagesFolderProblem is { } problem)
+            {
+                <MudAlert Severity="Severity.Warning" Dense>@problem</MudAlert>
             }
 
             <MudStack Row Spacing="3">
@@ -104,15 +116,28 @@
         return File.Exists(Path.Combine(Env.LocalVolumesRoot(hostRoot), relative));
     }
 
+    private int? _tarballCount;
+
+    private string ImageSourceHelp => _edit.ImageSource == ImageSource.LocalFolder
+        ? $"Images are loaded with 'docker load' from the tarballs in {Env.ImagesDirectoryOnHost(_edit)} (make them with 'docker save repo:tag -o file.tar'). Docker Hub is never contacted."
+        : "Images are pulled from Docker Hub, which must be reachable.";
+
+    private string? ImagesFolderProblem =>
+        !Directory.Exists(Env.ImagesDirectory(_edit)) ? $"The folder {Env.ImagesDirectoryOnHost(_edit)} does not exist yet."
+        : _tarballCount == 0 ? $"The folder {Env.ImagesDirectoryOnHost(_edit)} holds no image tarball (.tar, .tar.gz or .tgz) yet."
+        : null;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _edit = Settings.Current.Clone();
+        _pollSeconds = (int)Math.Round(_edit.PollingInterval.TotalSeconds);
+        _tarballCount = (await Tarballs.ScanAsync()).Count;
+    }
+
     private string HostRootHelp => Env.IsInContainer
         ? "Folder on the HOST that is mounted on /home of this container (bind-mount source for module config folders). Detected: " + (Env.HostVolumesRootIsKnown ? Env.DefaultHostVolumesRoot : "nothing")
         : "Folder that holds one sub-folder per module with its config.json. Default: " + Env.DefaultHostVolumesRoot;
 
-    protected override void OnInitialized()
-    {
-        _edit = Settings.Current.Clone();
-        _pollSeconds = (int)Math.Round(_edit.PollingInterval.TotalSeconds);
-    }
 
     private async Task Save()
     {

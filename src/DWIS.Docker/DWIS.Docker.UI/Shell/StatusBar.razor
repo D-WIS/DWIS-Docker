@@ -39,7 +39,7 @@
     </MudTooltip>
     @if (Platform.SupportsSelfUpdate)
     {
-        <MudTooltip Text="Pull the latest dwis-docker image and restart this application">
+        <MudTooltip Text="@($"{GetVerb} the latest dwis-docker image and restart this application")">
             <MudButton StartIcon="@DwisIcons.UpdateApp" Size="Size.Small" Variant="Variant.Text" OnClick="UpdateApp" Disabled="IsBusy">Update application</MudButton>
         </MudTooltip>
     }
@@ -53,7 +53,10 @@
     private async Task UpdateApp()
     {
         var ok = await ConfirmAsync("Update application",
-            "A helper container will pull the latest dwis-docker image and recreate this application's container.\nThis page will stop responding for a minute. Reload it afterwards.",
+            (ImagesFromFolder
+                ? "The dwis-docker and dwis-app-update images will be loaded from the images folder, then a helper container will recreate this application's container."
+                : "A helper container will pull the latest dwis-docker image and recreate this application's container.")
+            + "\nThis page will stop responding for a minute. Reload it afterwards.",
             "Update", Color.Info);
         if (!ok) return;
         await Actions.RunAsync(ct => Modules.UpdateApplicationAsync(ct), "Updater started. Reload this page in a minute.", "Launching the updater", refreshAfter: false);

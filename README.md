@@ -96,6 +96,24 @@ A few things to know about this setup:
 - For a hub with a company certificate, follow [the steps above](#hubs-with-a-certificate-from-a-company-ca) with the file in `~/Volumes/dwis-docker/`. The extra `-e SSL_CERT_FILE=/home/dwis-docker/company-ca.pem` line is the same; the containers the app creates get the file as well, without setting anything.
 - Do not expose the Docker API itself (port 2375) to the network as a shortcut. The app has no TLS settings, and an open Docker API gives root access to the machine.
 
+### Without internet: images from a local folder
+
+By default the app pulls every image from Docker Hub. On a machine without internet access it can load them instead from image files (tarballs) in `C:\Volumes\dwis-docker\images` (`~/Volumes/dwis-docker/images` on Linux; the app creates the folder).
+
+1. On a machine with internet, pull the images you need and save each one to a file, for example:
+
+   ```powershell
+   docker pull digiwells/ddhubserver:latest
+   docker save digiwells/ddhubserver:latest -o ddhubserver.tar
+   docker save digiwells/dwis-scheduler:stable -o scheduler.tar
+   ```
+
+   One file may also hold several images (`docker save image1 image2 -o file.tar`), and `.tar.gz` / `.tgz` files work too. The file name does not matter: the app reads the image names stored inside the file. To use **Update application**, also save `digiwells/dwis-docker:stable` and `digiwells/dwis-app-update:stable`.
+2. Copy the files into the `images` folder on the offline machine. The `dwis-docker` image itself must be loaded by hand the first time: `docker load -i dwis-docker.tar`, then start it with the usual `docker run`.
+3. In the settings (gear icon), set **Image source** to *Local folder (load tarballs)*.
+
+From then on the app never contacts Docker Hub. Creating a container loads its image from the folder when Docker does not have it yet, and **update image** loads the file again. The *Image* column says *Update available* when the folder holds a file with a different image than the one Docker has. When no file holds an image, the app says so and nothing is changed. To update, replace the file with a newer one.
+
 ## 2. The tabs
 
 - **Replication** — the SignalR hubs the blackboards can replicate to. Add or remove hubs, connect, see the groups and how many blackboards are connected to each, create groups, set a group write password, clear a group's manifests, and pick the hub and group the standard setup replicates to. You can also **launch a hub locally** (a `digiwells/dwissignalr` container on a port of your choice, optionally pulling data from or pushing data to groups of other hubs) and start **hub-to-hub replications** (a standalone container that copies one hub group to another).

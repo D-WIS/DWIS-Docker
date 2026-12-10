@@ -23,6 +23,9 @@ public sealed class NotFoundException(string message, Exception? inner = null)
 public sealed class ImagePullException(string message, Exception? inner = null)
     : DwisDockerException(message, inner);
 
+public sealed class ImageLoadException(string message, Exception? inner = null)
+    : DwisDockerException(message, inner);
+
 public sealed class HubUnavailableException(string message, Exception? inner = null)
     : DwisDockerException(message, inner);
 

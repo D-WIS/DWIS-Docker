@@ -86,7 +86,8 @@ public sealed record StatusSnapshot(
     IReadOnlyList<RecordingInfo> Recordings,
     IReadOnlyList<LocalHubInfo> LocalHubs,
     IReadOnlyList<HubReplicationInfo> HubReplications,
-    IReadOnlyList<ActiveOperation> Operations)
+    IReadOnlyList<ActiveOperation> Operations,
+    ImageSource ImageSource = ImageSource.DockerHub)
 {
     public static StatusSnapshot Empty { get; } = new(
         DateTimeOffset.MinValue,

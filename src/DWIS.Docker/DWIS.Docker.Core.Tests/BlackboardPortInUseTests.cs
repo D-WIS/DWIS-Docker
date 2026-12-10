@@ -246,7 +246,10 @@ public class BlackboardPortInUseTests
         public Task<string> GetLogsAsync(string containerId, int tailLines, CancellationToken ct = default) => throw new NotSupportedException();
         public Task PullImageAsync(string repo, string tag, IProgress<PullProgress>? progress, CancellationToken ct = default) => throw new NotSupportedException();
         public Task<bool> RemoveImageAsync(string imageRef, bool force, CancellationToken ct = default) => throw new NotSupportedException();
-        public Task RecreateContainersOfImageAsync(string imageRef, IProgress<PullProgress>? progress, CancellationToken ct = default) => throw new NotSupportedException();
+        public Task LoadImageAsync(string tarballPath, IProgress<PullProgress>? progress, CancellationToken ct = default) => throw new NotSupportedException();
+        public Task AcquireImageAsync(string imageRef, IProgress<PullProgress>? progress, CancellationToken ct = default) => throw new NotSupportedException();
+        public Task EnsureImageAsync(string imageRef, IProgress<PullProgress>? progress, CancellationToken ct = default) => throw new NotSupportedException();
+        public Task RecreateContainersOfImageAsync(string imageRef, bool pull, IProgress<PullProgress>? progress, CancellationToken ct = default) => throw new NotSupportedException();
         public Task LaunchSelfUpdaterAsync(string appImageRef, string updaterImageRef, CancellationToken ct = default) => throw new NotSupportedException();
         public Task<string?> DetectHostVolumesRootAsync(CancellationToken ct = default) => throw new NotSupportedException();
     }

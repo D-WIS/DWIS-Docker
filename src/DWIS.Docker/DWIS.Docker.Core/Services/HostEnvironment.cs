@@ -58,6 +58,25 @@ public sealed class HostEnvironment
         return parts.Aggregate(hostVolumesRoot, ContainerSpecBuilder.JoinHostPath);
     }
 
+    /// <summary>Folder of the app's own files under the volumes root (<c>/home/dwis-docker</c> in the container).</summary>
+    public const string AppFolderName = "dwis-docker";
+
+    /// <summary>Sub-folder of <see cref="AppFolderName"/> that holds the image tarballs.</summary>
+    public const string ImagesFolderName = "images";
+
+    /// <summary>Where THIS process reads the image tarballs: <c>&lt;local volumes root&gt;/dwis-docker/images</c>.</summary>
+    public string ImagesDirectory(AppSettings settings) =>
+        Path.Combine(LocalVolumesRoot(HostVolumesRootOf(settings)), AppFolderName, ImagesFolderName);
+
+    /// <summary>The images folder as the user sees it on the host (for messages), e.g. <c>C:\Volumes\dwis-docker\images</c>.</summary>
+    public string ImagesDirectoryOnHost(AppSettings settings)
+    {
+        var hostRoot = HostVolumesRootOf(settings);
+        return string.IsNullOrWhiteSpace(hostRoot)
+            ? ImagesDirectory(settings)
+            : ContainerSpecBuilder.JoinHostPath(ContainerSpecBuilder.JoinHostPath(hostRoot, AppFolderName), ImagesFolderName);
+    }
+
     public bool IsWindows { get; }
     public bool IsInContainer { get; }
 
@@ -134,7 +153,7 @@ public sealed class HostEnvironment
         if (string.IsNullOrWhiteSpace(dir))
         {
             if (IsInContainer)
-                dir = Path.Combine(ContainerVolumesMount, "dwis-docker");
+                dir = Path.Combine(ContainerVolumesMount, AppFolderName);
             else if (IsWindows)
                 dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DWIS.Docker");
             else

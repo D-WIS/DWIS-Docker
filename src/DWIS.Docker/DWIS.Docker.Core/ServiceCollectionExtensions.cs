@@ -22,6 +22,7 @@ public static class ServiceCollectionExtensions
         else
             services.AddSingleton<ISettingsStore, InMemorySettingsStore>();
 
+        services.AddSingleton<ImageTarballCatalog>();
         services.AddSingleton<IDockerService, DockerService>();
         services.AddSingleton<IConfigFileService, ConfigFileService>();
 

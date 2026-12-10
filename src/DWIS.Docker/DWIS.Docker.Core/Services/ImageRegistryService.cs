@@ -95,6 +95,17 @@ public sealed class RegistryCache(IImageRegistryService registry, ISettingsStore
         return info;
     }
 
+    /// <summary>
+    /// Decides the image status from what is local and what tarball the images folder holds for it
+    /// (local-folder image source): same image id is up to date, another id means the tarball is newer.
+    /// </summary>
+    public static ImageStatus CompareWithTarball(LocalImageInfo? local, ImageTarball? tarball)
+    {
+        if (local is null) return ImageStatus.NotPulled;
+        if (tarball is null || tarball.ImageIds.Count == 0) return ImageStatus.Unknown;
+        return tarball.ImageIds.Contains(local.ImageId) ? ImageStatus.UpToDate : ImageStatus.UpdateAvailable;
+    }
+
     /// <summary>Decides the image status from what is local and what the registry says.</summary>
     public static ImageStatus Compare(LocalImageInfo? local, RemoteTagInfo? remote)
     {

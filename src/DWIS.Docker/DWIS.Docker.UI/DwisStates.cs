@@ -24,11 +24,20 @@ public static class DwisStates
         new(DwisIcons.Mismatch, Color.Warning, "Port in use",
             $"Port {port} is used by {string.Join(", ", holders)}. Stop that container before starting this one.");
 
-    public static StateLook Image(ImageStatus s, bool present) => s switch
+    /// <summary>"Pull" (Docker Hub) or "Load" (tarball from the images folder).</summary>
+    public static string ImageVerb(ImageSource source) => source == ImageSource.LocalFolder ? "Load" : "Pull";
+
+    public static StateLook Image(ImageStatus s, bool present, ImageSource source = ImageSource.DockerHub) => (s, source) switch
     {
-        ImageStatus.UpToDate => new(DwisIcons.UpToDate, Color.Success, "Up to date", "Local image matches the registry"),
-        ImageStatus.UpdateAvailable => new(DwisIcons.UpdateAvailable, Color.Warning, "Update available", "The registry has a newer image"),
-        ImageStatus.NotPulled => new(DwisIcons.NotPulled, Color.Default, "Not pulled", "Image is not on this machine yet"),
+        (ImageStatus.UpToDate, ImageSource.LocalFolder) => new(DwisIcons.UpToDate, Color.Success, "Up to date", "Local image is the one in the images folder"),
+        (ImageStatus.UpToDate, _) => new(DwisIcons.UpToDate, Color.Success, "Up to date", "Local image matches the registry"),
+        (ImageStatus.UpdateAvailable, ImageSource.LocalFolder) => new(DwisIcons.UpdateAvailable, Color.Warning, "Update available", "The images folder has a different (newer) tarball of this image"),
+        (ImageStatus.UpdateAvailable, _) => new(DwisIcons.UpdateAvailable, Color.Warning, "Update available", "The registry has a newer image"),
+        (ImageStatus.NotPulled, ImageSource.LocalFolder) => new(DwisIcons.NotPulled, Color.Default, "Not loaded", "Image is not on this machine yet"),
+        (ImageStatus.NotPulled, _) => new(DwisIcons.NotPulled, Color.Default, "Not pulled", "Image is not on this machine yet"),
+        (_, ImageSource.LocalFolder) => present
+            ? new(DwisIcons.Unknown, Color.Default, "Present", "No tarball of this image in the images folder")
+            : new(DwisIcons.Unknown, Color.Default, "Unknown", "No tarball of this image in the images folder"),
         _ => present
             ? new(DwisIcons.Unknown, Color.Default, "Present", "Registry not checked yet")
             : new(DwisIcons.Unknown, Color.Default, "Unknown", "Registry not checked yet")

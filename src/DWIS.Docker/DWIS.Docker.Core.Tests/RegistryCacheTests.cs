@@ -40,4 +40,23 @@ public class RegistryCacheTests
     [Fact]
     public void Nothing_to_compare_is_unknown() =>
         Assert.Equal(ImageStatus.Unknown, RegistryCache.Compare(Local(null), Remote(null)));
+
+    private static ImageTarball Tarball(params string[] ids) =>
+        new("/x.tar", T0, ["digiwells/x:stable"], new HashSet<string>(ids, StringComparer.OrdinalIgnoreCase));
+
+    [Fact]
+    public void Tarball_missing_local_image_is_not_pulled() =>
+        Assert.Equal(ImageStatus.NotPulled, RegistryCache.CompareWithTarball(null, Tarball("sha256:local")));
+
+    [Fact]
+    public void Tarball_absent_is_unknown() =>
+        Assert.Equal(ImageStatus.Unknown, RegistryCache.CompareWithTarball(Local(null), null));
+
+    [Fact]
+    public void Tarball_with_the_local_image_id_is_up_to_date() =>
+        Assert.Equal(ImageStatus.UpToDate, RegistryCache.CompareWithTarball(Local(null), Tarball("sha256:LOCAL")));
+
+    [Fact]
+    public void Tarball_with_another_image_id_is_update_available() =>
+        Assert.Equal(ImageStatus.UpdateAvailable, RegistryCache.CompareWithTarball(Local(null), Tarball("sha256:other")));
 }
